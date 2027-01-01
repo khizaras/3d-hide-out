@@ -8,7 +8,7 @@ import { pass, cdl, clamp as tslClamp, saturation, vibrance, gain, add, vec3, ve
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { vignette } from "three/addons/tsl/display/CRT.js";
 import {
-  DEFAULT_RULES, COASTAL_DEPOT, getProp, PROP_CATALOGUE, segmentIntersectsAabb, getMap,
+  DEFAULT_RULES, COASTAL_DEPOT, getProp, propRadius, PROP_CATALOGUE, segmentIntersectsAabb, getMap,
   type Snapshot, type SnapshotEntity, type SelfState, type ServerEvent, type MapLayout,
 } from "@hideout/shared";
 import { createRenderer, textureSizeForPreset, type QualityPreset, type RendererHandle, type RendererInfo } from "./renderer.js";
@@ -1215,6 +1215,40 @@ export class GameRuntime {
 
   get audioEngine(): AudioEngine {
     return this.audio;
+  }
+
+  /**
+   * Read-only E2E/debug surface for tests/e2e/wallclip.spec.ts (Phase 2
+   * Step 4b): local prediction position plus role/phase/disguise identity
+   * and live scene/layout handles, so Playwright can assert collider
+   * behaviour and authored-visual-vs-AABB divergence without test-only
+   * code inside the render loop. Live references — read-only by convention;
+   * the wall-clip spec traverses them inside page.evaluate.
+   */
+  get e2e() {
+    const self = this.lastSnapshot?.self ?? null;
+    const def = self && self.role === "prop" && self.propId ? getProp(self.propId) : undefined;
+    const radius = self
+      ? self.role === "prop"
+        ? (def ? propRadius(def) : 0.5)
+        : DEFAULT_RULES.hunterRadius
+      : null;
+    return {
+      role: this.currentRole(),
+      phase: this.lastSnapshot?.phase ?? null,
+      alive: self?.alive ?? false,
+      propId: self?.propId ?? null,
+      propHeight: def?.height ?? null,
+      radius,
+      stunnedRemainingSeconds: self?.stunnedRemainingSeconds ?? 0,
+      usingRapier: this.predictor?.state.usingRapier ?? false,
+      position: this.predictor
+        ? { x: this.predictor.state.x, y: this.predictor.state.y, z: this.predictor.state.z }
+        : null,
+      scene: this.scene,
+      mapGroup: this.mapScene?.group ?? null,
+      layout: this.layout,
+    };
   }
 
   dispose(): void {

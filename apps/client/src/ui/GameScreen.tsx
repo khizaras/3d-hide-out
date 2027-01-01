@@ -24,6 +24,15 @@ interface Props {
   onExit(): void;
 }
 
+// Test affordance (Phase 2 Step 4b): tests/e2e/wallclip.spec.ts reads the
+// live runtime through this handle (position sampling, scene traversal).
+// Purely a window property — no render-loop or gameplay impact.
+declare global {
+  interface Window {
+    __hideoutRuntime?: GameRuntime | null;
+  }
+}
+
 export function GameScreen({ name, mode, settings, onSettingsChange, onExit }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const netRef = useRef<NetClient | null>(null);
@@ -78,6 +87,7 @@ export function GameScreen({ name, mode, settings, onSettingsChange, onExit }: P
         );
         runtimeRef.current = runtime;
         await runtime.init();
+        window.__hideoutRuntime = runtime;
       } catch (err) {
         setConnectError(err instanceof Error ? err.message : "Failed to connect");
       }
@@ -99,6 +109,7 @@ export function GameScreen({ name, mode, settings, onSettingsChange, onExit }: P
     void connect();
     return () => {
       cancelled = true;
+      if (window.__hideoutRuntime === runtimeRef.current) window.__hideoutRuntime = null;
       runtimeRef.current?.dispose();
       netRef.current?.leave();
       runtimeRef.current = null;
