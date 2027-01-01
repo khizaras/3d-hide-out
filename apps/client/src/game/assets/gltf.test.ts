@@ -44,6 +44,14 @@ vi.mock("@hideout/shared", async (importOriginal) => {
         pivotY: 2,
         license: { name: "test bridge", license: "original", source: "repo:apps/client" },
       },
+      // Step 6: a shelf/pallet that DOES have a manifest entry must fall back
+      // to the per-obstacle path even though its kind is bucket-eligible.
+      "depot-pallet-x": {
+        kind: "pallet",
+        file: "pallet_special/pallet.gltf",
+        fit: { width: 1.2, height: 0.15, depth: 1 },
+        license: { name: "test pallet", license: "original", source: "repo:apps/client" },
+      },
     },
   };
 });
@@ -53,6 +61,7 @@ import {
   disposeAuthoredAssets,
   getLoader,
   hasCachedLoader,
+  resolveObstaclePath,
   resolveObstacleTemplate,
 } from "./gltf.js";
 import type { Aabb } from "@hideout/shared";
@@ -145,5 +154,39 @@ describe("resolveObstacleTemplate (Step 5 D7 lookup order)", () => {
     expect(short!.key).toBe("wall_short/wall_4k.gltf");
     const long = resolveObstacleTemplate(ob({ kind: "wall", hx: 5, hz: 0.2, height: 4, label: "w-long" }));
     expect(long!.key).toBe("wall_long/wall_8k.gltf");
+  });
+});
+
+describe("resolveObstaclePath (Step 6 claim: instanced vs per-obstacle)", () => {
+  const ob = (over: Partial<Aabb> & Pick<Aabb, "kind">): Aabb => ({
+    x: 0, z: 0, hx: 1, hz: 1, height: 1, color: 0xffffff, solid: true, ...over,
+  });
+
+  it("claims bucket-eligible kinds with no manifest entry (shelf, pallet)", () => {
+    expect(resolveObstaclePath(ob({ kind: "shelf", label: "wh-shelf-a" }))).toBe("instanced");
+    expect(resolveObstaclePath(ob({ kind: "pallet", label: "depot-pallet-y" }))).toBe("instanced");
+  });
+
+  it("keeps manifest-covered kinds on the per-obstacle path (crate, barrel)", () => {
+    // The shipped seed manifest has crate + barrel entries, so their authored
+    // swap seam owns them and the instancing pre-pass must not claim them.
+    expect(resolveObstaclePath(ob({ kind: "crate", label: "yard-crate-1" }))).toBe("perObstacle");
+    expect(resolveObstaclePath(ob({ kind: "barrel", label: "yard-barrel-1" }))).toBe("perObstacle");
+  });
+
+  it("does not claim kinds outside the instanced set, even with a template", () => {
+    // "wall" has the mocked kind entry but is not bucket-eligible.
+    expect(resolveObstaclePath(ob({ kind: "wall", label: "w-long" }))).toBe("perObstacle");
+    expect(resolveObstaclePath(ob({ kind: "table", label: "table-1" }))).toBe("perObstacle");
+  });
+
+  it("falls back to per-obstacle for elevated or ramped obstacles", () => {
+    expect(resolveObstaclePath(ob({ kind: "shelf", base: 2, label: "wh-shelf-up" }))).toBe("perObstacle");
+    expect(resolveObstaclePath(ob({ kind: "pallet", ramp: true, label: "depot-pallet-r" }))).toBe("perObstacle");
+  });
+
+  it("falls back to per-obstacle when a label override provides a template", () => {
+    // pallet is bucket-eligible, but the mocked label override resolves.
+    expect(resolveObstaclePath(ob({ kind: "pallet", label: "depot-pallet-x" }))).toBe("perObstacle");
   });
 });

@@ -10,14 +10,14 @@ import { PMREMGenerator } from "three/webgpu";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import type { MapLayout, Aabb, SurfaceKey } from "@hideout/shared";
 import {
-  createCanvasTexture, disposeMaterials, makeContactShadow, makeFloorTexture,
-  paintMaterial, physicalGlassMaterial, scaleBoxUVs, stdMaterial,
+  contactShadowMaterial, createCanvasTexture, disposeMaterials, makeContactShadow,
+  makeFloorTexture, paintMaterial, physicalGlassMaterial, scaleBoxUVs, stdMaterial,
 } from "./materials.js";
 import {
   getActiveRenderer, getQualityPreset, getShadowConfig, onQualityChange,
   onShadowConfigChange,
 } from "./renderer.js";
-import { disposeAuthoredAssets, swapInAuthoredObstacle } from "./assets/gltf.js";
+import { disposeAuthoredAssets, resolveObstaclePath, swapInAuthoredObstacle } from "./assets/gltf.js";
 
 /* ------------------------------------------------------------------ */
 /* Geometry cache owned by one buildMapScene call (disposed on teardown) */
@@ -27,6 +27,7 @@ class GeometryCache {
   private box = new Map<string, BoxGeometry>();
   private cyl = new Map<string, CylinderGeometry>();
   private sphere = new Map<string, SphereGeometry>();
+  private plane = new Map<string, PlaneGeometry>();
 
   boxGeo(w: number, h: number, d: number): BoxGeometry {
     const key = `${w}|${h}|${d}`;
@@ -39,12 +40,23 @@ class GeometryCache {
     return geo;
   }
 
-  cylGeo(rTop: number, rBottom: number, h: number, seg = 24): CylinderGeometry {
-    const key = `${rTop}|${rBottom}|${h}|${seg}`;
+  cylGeo(rTop: number, rBottom: number, h: number, seg = 24, openEnded = false): CylinderGeometry {
+    const key = `${rTop}|${rBottom}|${h}|${seg}|${openEnded}`;
     let geo = this.cyl.get(key);
     if (!geo) {
-      geo = new CylinderGeometry(rTop, rBottom, h, seg);
+      geo = new CylinderGeometry(rTop, rBottom, h, seg, 1, openEnded);
       this.cyl.set(key, geo);
+    }
+    return geo;
+  }
+
+  /** Unit-ish planes for instanced contact-shadow discs (Phase 2 Step 6). */
+  planeGeo(w: number, h: number): PlaneGeometry {
+    const key = `${w}|${h}`;
+    let geo = this.plane.get(key);
+    if (!geo) {
+      geo = new PlaneGeometry(w, h);
+      this.plane.set(key, geo);
     }
     return geo;
   }
@@ -61,16 +73,20 @@ class GeometryCache {
 
   /** Geometries shared via the cache; dispose() must skip these in traversal. */
   cachedGeometries(): Set<unknown> {
-    return new Set([...this.box.values(), ...this.cyl.values(), ...this.sphere.values()]);
+    return new Set([
+      ...this.box.values(), ...this.cyl.values(), ...this.sphere.values(), ...this.plane.values(),
+    ]);
   }
 
   dispose(): void {
     for (const geo of this.box.values()) geo.dispose();
     for (const geo of this.cyl.values()) geo.dispose();
     for (const geo of this.sphere.values()) geo.dispose();
+    for (const geo of this.plane.values()) geo.dispose();
     this.box.clear();
     this.cyl.clear();
     this.sphere.clear();
+    this.plane.clear();
   }
 }
 
@@ -103,15 +119,164 @@ function addContactShadow(parent: Group, w: number, d: number): void {
 /** One InstancedMesh for repeated static geometry. Callers collect transforms first. */
 function makeInstanced(
   parent: Group, geometry: BufferGeometry,
-  material: Material, transforms: Matrix4[], castShadow = true,
+  material: Material, transforms: Matrix4[], castShadow = true, receiveShadow = true,
 ): InstancedMesh {
   const mesh = new InstancedMesh(geometry, material, transforms.length);
   transforms.forEach((m, i) => mesh.setMatrixAt(i, m));
   mesh.instanceMatrix.needsUpdate = true;
   mesh.castShadow = castShadow;
-  mesh.receiveShadow = true;
+  mesh.receiveShadow = receiveShadow;
   parent.add(mesh);
   return mesh;
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 2 Step 6 — cross-obstacle instancing pre-pass                 */
+/* ------------------------------------------------------------------ */
+
+const INSTANCE_IDENTITY_QUAT = new Quaternion();
+
+/** Position + non-uniform scale, no rotation (every instanced part is axis-aligned). */
+function instanceMatrix(
+  x: number, y: number, z: number, sx: number, sy: number, sz: number,
+): Matrix4 {
+  return new Matrix4().compose(
+    new Vector3(x, y, z), INSTANCE_IDENTITY_QUAT, new Vector3(sx, sy, sz),
+  );
+}
+
+interface InstanceBatch {
+  name: string;
+  geometry: BufferGeometry;
+  material: Material;
+  castShadow: boolean;
+  transforms: Matrix4[];
+}
+
+/**
+ * Append one instance to the (geometry x material x shadow-flag) batch keyed
+ * by `key`. Unit-box geometry with a per-instance scale keeps the whole class
+ * at one draw call per material; the plan accepts the UV-tiling trade-off
+ * (scaleBoxUVs is baked per cached geometry, instance scale bypasses it).
+ */
+function pushInstance(
+  batches: Map<string, InstanceBatch>, key: string,
+  geometry: BufferGeometry, material: Material, castShadow: boolean, matrix: Matrix4,
+): void {
+  const k = `${key}|${material.uuid}|${castShadow ? 1 : 0}`;
+  let batch = batches.get(k);
+  if (!batch) {
+    batch = { name: `instanced:${key}`, geometry, material, castShadow, transforms: [] };
+    batches.set(k, batch);
+  }
+  batch.transforms.push(matrix);
+}
+
+/**
+ * Per-part instanced specs for the claimed classes. Every part mirrors the
+ * procedural `buildObstacle` branch it replaces, including per-part shadow
+ * flags and the exact stdMaterial cache keys (same object => same batch).
+ *
+ * Unit-box trade-off (plan Step 6): parts are unit cubes scaled per instance
+ * instead of dimension-keyed cached geometries, so surface-texture UVs no
+ * longer re-tile per obstacle size. Capture QA judges the visual result.
+ */
+function instanceObstacleParts(ob: Aabb, cache: GeometryCache, batches: Map<string, InstanceBatch>): void {
+  const w = ob.hx * 2;
+  const d = ob.hz * 2;
+  const h = ob.height;
+  const tile = ob.textureScale ?? 1;
+  const unit = cache.boxGeo(1, 1, 1);
+
+  if (ob.kind === "shelf") {
+    // Mirrors the "shelf" branch: three slabs + two sides (frame material,
+    // keyed by the instance's textureScale) + two fixed-colour cargo boxes.
+    const frame = stdMaterial(0x4a4238, 0.8, 0.2, { surface: "painted-metal", tile });
+    const slab = (y: number): void =>
+      pushInstance(batches, "shelf-slab", unit, frame, false, instanceMatrix(ob.x, y, ob.z, w, 0.08, d));
+    slab(h);
+    slab(h * 0.55);
+    slab(0.08);
+    const sideX = w / 2 - 0.06;
+    for (const sx of [-sideX, sideX]) {
+      pushInstance(batches, "shelf-side", unit, frame, false, instanceMatrix(ob.x + sx, h / 2, ob.z, 0.12, h, d));
+    }
+    const cargoA = stdMaterial(0xa87e4c, 0.9, 0, { surface: "wood" });
+    pushInstance(batches, "shelf-cargo-a", unit, cargoA, false,
+      instanceMatrix(ob.x - w / 4, h * 0.55 + 0.26, ob.z, 0.5, 0.45, 0.4));
+    const cargoB = stdMaterial(0x9a6b3f, 0.9, 0, { surface: "wood" });
+    pushInstance(batches, "shelf-cargo-b", unit, cargoB, false,
+      instanceMatrix(ob.x + w / 5, h * 0.55 + 0.24, ob.z, 0.42, 0.4, 0.38));
+    return;
+  }
+
+  if (ob.kind === "pallet") {
+    // Mirrors the "pallet" branch: three bearers (accent material, no
+    // shadow cast) + instanced deck boards (body material, casts shadows).
+    const palletMat = stdMaterial(ob.color, 0.9, 0, { surface: "wood", tile });
+    const bearerMat = stdMaterial(ob.accent ?? 0x6b512f, 0.9, 0, { surface: "wood", tile });
+    const bearerH = 0.1;
+    const boardH = 0.045;
+    const alongX = w >= d;
+    const len = alongX ? w : d;
+    for (const t of [-len / 2 + 0.09, 0, len / 2 - 0.09]) {
+      const m = alongX
+        ? instanceMatrix(ob.x + t, bearerH / 2, ob.z, 0.14, bearerH, d)
+        : instanceMatrix(ob.x, bearerH / 2, ob.z + t, w, bearerH, 0.14);
+      pushInstance(batches, "pallet-bearer", unit, bearerMat, false, m);
+    }
+    const deckY = h - boardH / 2;
+    const boardCount = Math.max(3, Math.floor(len / 0.16));
+    const step = len / boardCount;
+    for (let i = 0; i < boardCount; i++) {
+      const t = -len / 2 + (i + 0.5) * step;
+      const m = alongX
+        ? instanceMatrix(ob.x + t, deckY, ob.z, step * 0.72, boardH, d)
+        : instanceMatrix(ob.x, deckY, ob.z + t, w, boardH, step * 0.72);
+      pushInstance(batches, "pallet-board", unit, palletMat, true, m);
+    }
+  }
+}
+
+/**
+ * Step 6 pre-pass: bucket the claimed repeated obstacle classes into one
+ * InstancedMesh per (geometry x material x shadow-flag) batch plus ONE
+ * instanced contact-shadow disc batch for the claimed classes (unclaimed
+ * obstacles keep their individual discs via `buildObstacle`). Returns the
+ * claimed labels; the obstacle loop and `swapInAuthoredObstacle` both read
+ * the same `resolveObstaclePath`, so no obstacle is handled twice.
+ */
+function buildInstancedObstacles(group: Group, ctx: BuildContext, layout: MapLayout): {
+  claimed: Set<string>;
+  claimedObstacles: Aabb[];
+} {
+  const batches = new Map<string, InstanceBatch>();
+  const claimed = new Set<string>();
+  const claimedObstacles: Aabb[] = [];
+  for (const ob of layout.obstacles) {
+    if (resolveObstaclePath(ob) !== "instanced") continue;
+    if (ob.label === undefined) continue; // labels are unique (plan §2); safety only
+    claimed.add(ob.label);
+    claimedObstacles.push(ob);
+    instanceObstacleParts(ob, ctx.cache, batches);
+  }
+  for (const batch of batches.values()) {
+    const mesh = makeInstanced(group, batch.geometry, batch.material, batch.transforms, batch.castShadow);
+    mesh.name = batch.name;
+  }
+  // Instanced contact-shadow discs — claimed classes only, exactly one disc
+  // per obstacle, mirroring `addContactShadow` (unit plane 2x2 scaled to the
+  // footprint with +15% bleed, laid at y=0.01, renderOrder 1).
+  if (claimedObstacles.length > 0) {
+    const flat = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
+    const discs = claimedObstacles.map((ob) => new Matrix4().compose(
+      new Vector3(ob.x, 0.01, ob.z), flat, new Vector3(ob.hx * 1.15, ob.hz * 1.15, 1),
+    ));
+    const mesh = makeInstanced(group, ctx.cache.planeGeo(2, 2), contactShadowMaterial(1), discs, false, false);
+    mesh.name = "instanced:contact-shadow";
+    mesh.renderOrder = 1;
+  }
+  return { claimed, claimedObstacles };
 }
 
 function surfaceForKind(kind: Aabb["kind"]): SurfaceKey {
@@ -878,7 +1043,14 @@ export function buildMapScene(layout: MapLayout): MapScene {
   floor.receiveShadow = true;
   group.add(floor);
 
+  // Step 6 pre-pass (plan: runs after the floor block, before the obstacle
+  // loop). Bucket-eligible repeated classes become instanced batches here;
+  // `claimed` and the Step 5 seam read the same resolveObstaclePath, so an
+  // obstacle is handled by exactly one path.
+  const { claimed } = buildInstancedObstacles(group, ctx, layout);
+
   for (const ob of layout.obstacles) {
+    if (ob.label !== undefined && claimed.has(ob.label)) continue; // Step 6: instanced above
     const g = ob.base !== undefined ? buildOverhang(ob, ctx) : buildObstacle(ob, ctx);
     // Step 5 seam: tag for wallclip Phase B divergence checks and fire-and-
     // forget the authored swap (no-op without ?assets=glb or without an
@@ -955,17 +1127,20 @@ export function buildMapScene(layout: MapLayout): MapScene {
     });
     const clerestoryFrame = stdMaterial(0x4a4238, 0.7, 0.3, { surface: "painted-metal" });
     disposables.push(clerestoryMat);
+    // Step 6: panes + sills were 20 individual meshes; two instanced draws.
+    // Shadow flags mirror the old per-mesh defaults (panes/sills cast and
+    // receive nothing).
+    const paneTransforms: Matrix4[] = [];
+    const sillTransforms: Matrix4[] = [];
     for (const wz of [5.55, 18.45]) {
       for (let i = 0; i < 5; i++) {
         const wx = -22 + i * 3.2;
-        const pane = new Mesh(cache.boxGeo(2.5, 0.7, 0.06), clerestoryMat);
-        pane.position.set(wx, 3.55, wz);
-        group.add(pane);
-        const sill = new Mesh(cache.boxGeo(2.7, 0.08, 0.14), clerestoryFrame);
-        sill.position.set(wx, 3.14, wz);
-        group.add(sill);
+        paneTransforms.push(new Matrix4().setPosition(wx, 3.55, wz));
+        sillTransforms.push(new Matrix4().setPosition(wx, 3.14, wz));
       }
     }
+    makeInstanced(group, cache.boxGeo(2.5, 0.7, 0.06), clerestoryMat, paneTransforms, false, false);
+    makeInstanced(group, cache.boxGeo(2.7, 0.08, 0.14), clerestoryFrame, sillTransforms, false, false);
   }
 
   // Overhead industrial pendants: cord + cone shade + emissive bulb, with a
@@ -978,19 +1153,27 @@ export function buildMapScene(layout: MapLayout): MapScene {
     color: 0xffe6b0, emissive: 0xffc36b, emissiveIntensity: 3.2, roughness: 0.4,
   });
   ctx.localMaterials.push(pendantBulbMat);
+  // Step 6: cords, shades and bulbs are identical across the five pendants —
+  // three instanced draws instead of fifteen meshes. The shade geometry now
+  // comes from the GeometryCache (openEnded folded into the cache key) so it
+  // is covered by cachedGeometries()/dispose like every other cached geo.
+  // SpotLights and glow sprites cannot instance; they stay per fixture.
+  {
+    const cordTransforms: Matrix4[] = [];
+    const shadeTransforms: Matrix4[] = [];
+    const bulbTransforms: Matrix4[] = [];
+    for (const [x, z] of pendantPositions) {
+      cordTransforms.push(new Matrix4().setPosition(x, 5.1, z));
+      shadeTransforms.push(new Matrix4().setPosition(x, 4.45, z));
+      bulbTransforms.push(new Matrix4().setPosition(x, 4.32, z));
+    }
+    makeInstanced(group, cache.cylGeo(0.025, 0.025, 1.2), cordMat, cordTransforms, false, false);
+    makeInstanced(group, cache.cylGeo(0.12, 0.42, 0.34, 18, true), shadeMat, shadeTransforms, false, false);
+    makeInstanced(group, cache.sphereGeo(0.09), pendantBulbMat, bulbTransforms, false, false);
+  }
   for (const [x, z] of pendantPositions) {
     const fixture = new Group();
     fixture.position.set(x, 0, z);
-    const cord = new Mesh(cache.cylGeo(0.025, 0.025, 1.2), cordMat);
-    cord.position.y = 5.1;
-    fixture.add(cord);
-    const shade = new Mesh(new CylinderGeometry(0.12, 0.42, 0.34, 18, 1, true), shadeMat);
-    shade.position.y = 4.45;
-    shade.castShadow = false;
-    fixture.add(shade);
-    const bulb = new Mesh(cache.sphereGeo(0.09), pendantBulbMat);
-    bulb.position.y = 4.32;
-    fixture.add(bulb);
     const spot = new SpotLight(0xffd9a0, 40, 15, 0.62, 0.7, 1.7);
     spot.position.set(0, 4.3, 0);
     spot.target.position.set(0, 0, 0);

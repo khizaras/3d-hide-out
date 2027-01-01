@@ -313,6 +313,46 @@ export function resolveObstacleTemplate(ob: Aabb): ResolvedObstacleTemplate | nu
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Phase 2 Step 6 — obstacle path router (shared with the Step 6       */
+/* instancing pre-pass so one obstacle is handled by exactly one path) */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Obstacle kinds whose procedural silhouette is a single repeated shape the
+ * Step 6 pre-pass can instance (unit-box parts with per-instance scale).
+ * crate/barrel are count-eligible but currently carry manifest seed entries,
+ * so `resolveObstaclePath` routes them to the per-obstacle (swap) path —
+ * the plan's claim formula: bucket-eligible AND no manifest entry AND no
+ * label override. Removing a kind here is the per-class fallback flag: the
+ * class reverts to the per-obstacle path with no other code change.
+ */
+export const INSTANCED_OBSTACLE_KINDS: ReadonlySet<Aabb["kind"]> = new Set(["shelf", "pallet"]);
+
+/** Which build path owns one obstacle. Exactly one, by construction. */
+export type ObstaclePath = "instanced" | "perObstacle";
+
+/**
+ * Single source of truth for the Step 5/Step 6 interaction (plan Step 6):
+ *
+ * - `base` obstacles (overhangs) and `ramp` obstacles keep their bespoke
+ *   procedural/swap visuals — never instanced;
+ * - kinds outside `INSTANCED_OBSTACLE_KINDS` have no instanced silhouette;
+ * - a Step 5 authored entry (label override OR kind entry, via
+ *   `resolveObstacleTemplate`) means the authored swap owns the obstacle;
+ * - everything else is bucket-eligible for the Step 6 instanced pre-pass.
+ *
+ * The decision is flag-independent (`?assets=glb` only changes whether the
+ * per-obstacle path swaps), so the claimed set — and therefore culling,
+ * shadow and dispose behaviour — is identical on both paths.
+ */
+export function resolveObstaclePath(ob: Aabb): ObstaclePath {
+  if (ob.base !== undefined || ob.ramp === true) return "perObstacle";
+  if (!INSTANCED_OBSTACLE_KINDS.has(ob.kind)) return "perObstacle";
+  if (resolveObstacleTemplate(ob) !== null) return "perObstacle";
+  return "instanced";
+}
+
 const obstacleTemplateCache = new Map<string, Promise<Group>>();
 
 /**
@@ -408,11 +448,14 @@ function addObstacleContactShadow(group: Group, ob: Aabb): void {
  * transform and `userData.aabb` tag; colliders live outside this group and
  * are untouched. Obstacles with no manifest entry keep the procedural mesh
  * silently; `ramp` obstacles are never box-fit (the procedural wedge stands
- * until a wedge template exists — recorded limitation).
+ * until a wedge template exists — recorded limitation). Obstacles claimed by
+ * the Step 6 instanced pre-pass are skipped here (`resolveObstaclePath`), so
+ * the two paths can never double-handle one obstacle.
  */
 export function swapInAuthoredObstacle(group: Group, ob: Aabb): void {
   if (!authoredAssetsEnabled()) return;
-  if (ob.ramp === true) return;
+  if (resolveObstaclePath(ob) === "instanced") return; // Step 6 pre-pass owns it
+  if (ob.ramp === true) return; // no wedge template exists; keep procedural
   const resolved = resolveObstacleTemplate(ob);
   if (!resolved) return;
   const label = ob.label ?? ob.kind;

@@ -1248,6 +1248,8 @@ export class GameRuntime {
       scene: this.scene,
       mapGroup: this.mapScene?.group ?? null,
       layout: this.layout,
+      // Step 6: frustum-culling measurement needs the live camera matrices.
+      camera: this.camera,
     };
   }
 
