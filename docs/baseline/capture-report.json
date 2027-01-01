@@ -1,26 +1,56 @@
 {
-  "capturedAt": "2027-01-01T11:09:27.009Z",
+  "capturedAt": "2027-01-01T12:42:02.548Z",
   "url": "http://localhost:5173",
   "results": [
     {
       "outName": "coastal-depot-webgpu",
       "errors": [],
-      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 16.8 ms CPU submit: 0.80 ms Draw calls: 76 · tris: 23045 Geom: 37 · tex: 35 (117 MB) · GPU mem: 118 MB Ping: 28 ms · corrections: 0 Physics: Rapier · entities: 1 Phase: PROP_HIDE"
+      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 16.8 ms · auto-scaled ↓ CPU submit: 0.90 ms Draw calls: 31 · tris: 8231 Geom: 135 · tex: 83 (172 MB) · GPU mem: 173 MB Ping: 8 ms · corrections: 0 Physics: Rapier · entities: 1 Phase: PROP_HIDE"
     },
     {
       "outName": "ironside-warehouse-webgpu",
       "errors": [],
-      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 16.8 ms · auto-scaled ↓ CPU submit: 1.60 ms Draw calls: 280 · tris: 25187 Geom: 280 · tex: 111 (180 MB) · GPU mem: 182 MB Ping: 12 ms · corrections: 0 Physics: Rapier · entities: 2 Phase: PROP_HIDE"
+      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 16.9 ms · auto-scaled ↓ CPU submit: 1.90 ms Draw calls: 109 · tris: 13977 Geom: 272 · tex: 112 (208 MB) · GPU mem: 210 MB Ping: 43 ms · corrections: 0 Physics: Rapier · entities: 1 Phase: PROP_HIDE"
     },
     {
       "outName": "coastal-depot-webgl2-fallback",
       "errors": [],
-      "overlay": "Backend: webgl2 FPS: 60 · pacing p50 16.7 / p95 16.8 ms CPU submit: 1.40 ms Draw calls: 196 · tris: 42591 Geom: 139 · tex: 80 (167 MB) · GPU mem: 168 MB Ping: 28 ms · corrections: 0 Physics: Rapier · entities: 2 Phase: PROP_HIDE"
+      "overlay": "Backend: webgl2 FPS: 60 · pacing p50 16.7 / p95 16.8 ms CPU submit: 1.20 ms Draw calls: 198 · tris: 43639 Geom: 142 · tex: 83 (202 MB) · GPU mem: 203 MB Ping: 35 ms · corrections: 0 Physics: Rapier · entities: 2 Phase: PROP_HIDE"
+    },
+    {
+      "outName": "ironside-warehouse-webgl2",
+      "errors": [],
+      "overlay": "Backend: webgl2 FPS: 60 · pacing p50 16.7 / p95 16.8 ms CPU submit: 3.40 ms Draw calls: 556 · tris: 36353 Geom: 281 · tex: 112 (239 MB) · GPU mem: 240 MB Ping: 44 ms · corrections: 0 Physics: Rapier · entities: 2 Phase: PROP_HIDE"
     },
     {
       "outName": "menu-webgpu",
       "errors": [],
       "overlay": "(menu)"
+    },
+    {
+      "outName": "coastal-depot-glb-webgpu",
+      "errors": [],
+      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 17.0 ms · auto-scaled ↓ CPU submit: 1.30 ms Draw calls: 102 · tris: 29045 Geom: 143 · tex: 86 (188 MB) · GPU mem: 189 MB Ping: 20 ms · corrections: 0 Physics: Rapier · entities: 2 Phase: PROP_HIDE"
+    },
+    {
+      "outName": "coastal-depot-glb-webgl2",
+      "errors": [],
+      "overlay": "Backend: webgl2 FPS: 60 · pacing p50 16.7 / p95 16.8 ms CPU submit: 1.70 ms Draw calls: 194 · tris: 43759 Geom: 141 · tex: 83 (202 MB) · GPU mem: 203 MB Ping: 12 ms · corrections: 0 Physics: Rapier · entities: 2 Phase: PROP_HIDE"
+    },
+    {
+      "outName": "material-gallery-webgpu",
+      "errors": [],
+      "overlay": "(gallery)"
+    },
+    {
+      "outName": "material-gallery-webgl2",
+      "errors": [],
+      "overlay": "(gallery)"
+    },
+    {
+      "outName": "coastal-depot-glb-look",
+      "errors": [],
+      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 16.9 ms · auto-scaled ↓ CPU submit: 1.80 ms Draw calls: 159 · tris: 26579 Geom: 136 · tex: 84 (172 MB) · GPU mem: 174 MB Ping: 17 ms · corrections: 0 Physics: Rapier · entities: 1 Phase: PROP_HIDE"
     }
   ]
 }
