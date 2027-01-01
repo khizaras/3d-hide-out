@@ -5,6 +5,7 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { PROP_CATALOGUE, type PropDef } from "@hideout/shared";
 import { physicalGlassMaterial, scaleBoxUVs, stdMaterial, type SurfaceKey } from "./materials.js";
+import { swapInAuthoredProp } from "./assets/gltf.js";
 
 const PROP_LOOKUP: Record<string, PropDef> = Object.fromEntries(PROP_CATALOGUE.map((p) => [p.id, p]));
 
@@ -469,5 +470,9 @@ export function buildPropMeshById(propId: string): Group | null {
     template = buildPropMesh(PROP_LOOKUP[propId] ?? defLike);
     propTemplates.set(propId, template);
   }
-  return template.clone(true);
+  const instance = template.clone(true);
+  // Authored-asset swap (no-op unless ?assets=glb and the prop has a manifest
+  // entry). The procedural mesh stays until/unless the GLTF resolves.
+  swapInAuthoredProp(instance, propId);
+  return instance;
 }

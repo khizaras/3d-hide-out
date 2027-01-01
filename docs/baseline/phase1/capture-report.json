@@ -1,0 +1,46 @@
+{
+  "capturedAt": "2027-01-01T11:21:16.771Z",
+  "url": "http://localhost:5173",
+  "results": [
+    {
+      "outName": "coastal-depot-webgpu",
+      "errors": [],
+      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 16.8 ms · auto-scaled ↓ CPU submit: 1.30 ms Draw calls: 104 · tris: 27597 Geom: 142 · tex: 83 (172 MB) · GPU mem: 173 MB Ping: 6 ms · corrections: 0 Physics: Rapier · entities: 2 Phase: PROP_HIDE"
+    },
+    {
+      "outName": "ironside-warehouse-webgpu",
+      "errors": [],
+      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 16.8 ms · auto-scaled ↓ CPU submit: 1.00 ms Draw calls: 109 · tris: 13977 Geom: 272 · tex: 112 (208 MB) · GPU mem: 210 MB Ping: 32 ms · corrections: 0 Physics: Rapier · entities: 1 Phase: PROP_HIDE"
+    },
+    {
+      "outName": "coastal-depot-webgl2-fallback",
+      "errors": [],
+      "overlay": "Backend: webgl2 FPS: 60 · pacing p50 16.7 / p95 16.9 ms CPU submit: 0.80 ms Draw calls: 76 · tris: 24069 Geom: 135 · tex: 83 (202 MB) · GPU mem: 203 MB Ping: 3 ms · corrections: 0 Physics: Rapier · entities: 1 Phase: PROP_HIDE"
+    },
+    {
+      "outName": "menu-webgpu",
+      "errors": [],
+      "overlay": "(menu)"
+    },
+    {
+      "outName": "coastal-depot-glb-webgl2",
+      "errors": [],
+      "overlay": "Backend: webgl2 FPS: 60 · pacing p50 16.7 / p95 16.9 ms CPU submit: 1.20 ms Draw calls: 190 · tris: 43435 Geom: 142 · tex: 83 (202 MB) · GPU mem: 203 MB Ping: 37 ms · corrections: 0 Physics: Rapier · entities: 2 Phase: PROP_HIDE"
+    },
+    {
+      "outName": "coastal-depot-glb-webgpu",
+      "errors": [],
+      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 16.8 ms CPU submit: 1.00 ms Draw calls: 190 · tris: 43435 Geom: 142 · tex: 83 (202 MB) · GPU mem: 203 MB Ping: 25 ms · corrections: 0 Physics: Rapier · entities: 2 Phase: PROP_HIDE"
+    },
+    {
+      "outName": "material-gallery-webgpu",
+      "errors": [],
+      "overlay": "(gallery)"
+    },
+    {
+      "outName": "coastal-depot-glb-look",
+      "errors": [],
+      "overlay": "Backend: webgpu FPS: 60 · pacing p50 16.7 / p95 16.9 ms · auto-scaled ↓ CPU submit: 1.60 ms Draw calls: 159 · tris: 26579 Geom: 136 · tex: 84 (172 MB) · GPU mem: 174 MB Ping: 30 ms · corrections: 0 Physics: Rapier · entities: 1 Phase: PROP_HIDE"
+    }
+  ]
+}

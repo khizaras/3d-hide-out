@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MenuScreen } from "./ui/MenuScreen.js";
 import { GameScreen } from "./ui/GameScreen.js";
+import { GalleryScreen } from "./ui/GalleryScreen.js";
 import { loadSettings, saveSettings } from "./store.js";
 import type { RuntimeSettings } from "./game/runtime.js";
 
@@ -17,9 +18,14 @@ export default function App() {
     saveSettings(next);
   };
 
+  // Standalone PBR/asset test scene; bypasses the menu/game screens entirely.
+  const gallery = new URLSearchParams(window.location.search).get("gallery") === "1";
+
   return (
     <>
-      {screen.kind === "menu" ? (
+      {gallery ? (
+        <GalleryScreen />
+      ) : screen.kind === "menu" ? (
         <MenuScreen
           settings={settings}
           onSettingsChange={updateSettings}

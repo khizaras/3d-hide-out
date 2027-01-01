@@ -315,6 +315,44 @@ the existing test suite and adds its own capture evidence.**
 **Non-goals (explicit):** server, protocol, map layouts, React UI, quality
 presets, gameplay balance — untouched.
 
+**Phase 1 status: COMPLETE (2027-01-01).**
+1. Safety net: `prop-hunt` baseline commit `ea313b9`; workspace migrated into
+   `3d-hide-out` (`3ac36ee`, git history carried over; stale tsbuildinfo fix
+   `7d384f9`); legacy local-dev pack archived under `docs/archive/legacy-pack/`;
+   CLAUDE.md merged (photoreal bar + HIDEOUT engineering rules).
+2. `apps/client/src/game/assets/gltf.ts`: GLTFLoader + KTX2Loader +
+   MeshoptDecoder wired to `getActiveRenderer()`; `detectSupport(renderer)`
+   accepts WebGPURenderer per @types/three 0.188 typings; basis transcoder
+   copied to `public/basis/`; `disposeAuthoredAssets()` on map unload.
+3. Pilot wired through `buildPropMeshById` (one-line swap, default path
+   byte-identical); `?assets=glb` gate. Deviation from plan: Poly Haven ships
+   `.gltf` + external textures (no `.glb`), so the pilot serves `.gltf`
+   directories; single-file GLB + KTX2 conversion deferred to Phase 2 with
+   `@gltf-transform/cli`. Fetcher: `tools/asset-pipeline/fetch-polyhaven.mjs`.
+4. `packages/shared/src/assetManifest.ts` (zod: propId, file, fit, pivotY,
+   license/provenance) + `tools/asset-pipeline/validate.mjs`
+   (`pnpm assets:validate`; verifies files, catalogue dimension match,
+   gltf-internal buffer/texture references, licenses).
+5. HDRI bundled: `public/hdri/coastal-depot.hdr` = Poly Haven
+   `farmland_overcast` 2k (CC0, 6.3 MB) — overcast chosen because the scene
+   sun sits at ~52° elevation and no golden-hour HDRI matches it; overcast
+   removes the visible sun-disc mismatch. Gallery IBL retuned against
+   captures (environmentIntensity 0.7, sun 2.0); game path unchanged (0.45).
+6. `?gallery=1` gallery route (`apps/client/src/ui/GalleryScreen.tsx`):
+   one sphere per SurfaceKey + authored pilot, HDRI-through-PMREM lighting,
+   pointer-drag orbit; repeatable capture scene for future phases.
+7. Evidence: typecheck/build/160 tests green; `pnpm assets:validate` OK;
+   captures in `docs/baseline/phase1/` — depot/warehouse/menu regressions on
+   both backends (60 FPS, p95 ≤ 16.9 ms, 0 page errors), `coastal-depot-glb-*`
+   on both backends, `material-gallery-webgpu`, `coastal-depot-glb-look`
+   (shows authored crate + HDRI sky in-map).
+
+**Phase 1 limitations (recorded):** pilot props are `.gltf`+jpg, not KTX2/Meshopt
+GLBs; 1k textures; overcast HDRI flat compared to a sun-matched capture (to be
+resolved in Phase 3 with a sky model); gallery label planes are partially
+occluded; in-map authored props only evidenced at distance (`-glb-look`
+capture) because prop spawn layout is deterministic per map.
+
 ### Phase 2 — Military-map blockout → authored geometry (blueprint Phases 2-3)
 Blender sources; replace obstacle *visuals* while AABBs stay authoritative;
 LODs + collision proxies per manifest; instancing for repeated dressing.

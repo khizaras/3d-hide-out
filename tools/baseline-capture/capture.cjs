@@ -13,7 +13,9 @@
  */
 const path = require("path");
 const fs = require("fs");
-const { chromium } = require("C:/develop/prop-hunt/node_modules/@playwright/test");
+const { chromium } = require(
+  require.resolve("@playwright/test", { paths: [path.join(__dirname, "..", "..")] }),
+);
 
 const OUT = (() => {
   const i = process.argv.indexOf("--out");
@@ -24,12 +26,25 @@ const BASE = "http://localhost:5173";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function captureMap(browser, { callsign, mapRadio, forceWebGL, outName }) {
+async function captureMap(browser, { callsign, mapRadio, forceWebGL, outName, extraQuery, gallery, lookAround }) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  const url = forceWebGL ? `${BASE}/?forceWebGL=1` : `${BASE}/`;
+  const params = new URLSearchParams();
+  if (forceWebGL) params.set("forceWebGL", "1");
+  if (extraQuery) for (const [k, v] of Object.entries(extraQuery)) params.set(k, v);
+  const qs = params.toString();
+  const url = qs ? `${BASE}/?${qs}` : `${BASE}/`;
   await page.goto(url, { waitUntil: "domcontentloaded" });
+
+  // Standalone test scenes (no menu -> lobby -> round flow).
+  if (gallery) {
+    await page.getByTestId("gallery-canvas").waitFor({ timeout: 30_000 });
+    await sleep(5000); // let authored assets + IBL settle
+    await page.screenshot({ path: path.join(OUT, `${outName}.png`) });
+    await page.close();
+    return { outName, errors, overlay: "(gallery)" };
+  }
 
   await page.getByRole("heading", { name: "HIDEOUT" }).waitFor({ timeout: 30_000 });
   if (outName === "menu-webgpu") {
@@ -56,6 +71,16 @@ async function captureMap(browser, { callsign, mapRadio, forceWebGL, outName }) 
     .filter({ hasNotText: "LOBBY" })
     .waitFor({ timeout: 60_000 });
   await sleep(8000);
+
+  // Optional: click to grab the pointer, then sweep the view so captures can
+  // show props that spawn out of the deterministic first-person frame.
+  if (lookAround) {
+    await page.getByTestId("game-canvas").click({ position: { x: 800, y: 450 } });
+    await sleep(600);
+    await page.mouse.move(800, 450);
+    await page.mouse.move(1500, 430, { steps: 30 });
+    await sleep(1200);
+  }
 
   // F3 opens the debug overlay with backend/frame/GPU-memory telemetry.
   await page.keyboard.press("F3");
@@ -84,6 +109,11 @@ async function captureMap(browser, { callsign, mapRadio, forceWebGL, outName }) 
     { callsign: "BaseWare", mapRadio: /Ironside Warehouse/i, forceWebGL: false, outName: "ironside-warehouse-webgpu" },
     { callsign: "BaseFb", mapRadio: null, forceWebGL: true, outName: "coastal-depot-webgl2-fallback" },
     { callsign: "BaseMenu", mapRadio: null, forceWebGL: false, outName: "menu-webgpu" },
+    // Phase 1 evidence: authored-asset pilot on both backends + material gallery.
+    { callsign: "BaseGlb", mapRadio: null, forceWebGL: false, outName: "coastal-depot-glb-webgpu", extraQuery: { assets: "glb" } },
+    { callsign: "BaseGlbFb", mapRadio: null, forceWebGL: true, outName: "coastal-depot-glb-webgl2", extraQuery: { assets: "glb" } },
+    { callsign: "Gallery", mapRadio: null, forceWebGL: false, outName: "material-gallery-webgpu", gallery: true, extraQuery: { gallery: "1", assets: "glb" } },
+    { callsign: "BaseGlbLook", mapRadio: null, forceWebGL: false, outName: "coastal-depot-glb-look", extraQuery: { assets: "glb" }, lookAround: true },
   ];
 
   const onlyIdx = process.argv.indexOf("--only");

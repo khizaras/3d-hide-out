@@ -17,6 +17,7 @@ import {
   getActiveRenderer, getQualityPreset, getShadowConfig, onQualityChange,
   onShadowConfigChange,
 } from "./renderer.js";
+import { disposeAuthoredAssets } from "./assets/gltf.js";
 
 /* ------------------------------------------------------------------ */
 /* Geometry cache owned by one buildMapScene call (disposed on teardown) */
@@ -1156,6 +1157,7 @@ export function buildMapScene(layout: MapLayout): MapScene {
       dustTex.dispose();
       (dust.material as PointsMaterial).dispose();
       disposeMaterials();
+      disposeAuthoredAssets();
     },
   };
 }

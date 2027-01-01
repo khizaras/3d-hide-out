@@ -11,6 +11,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @hideout/client test:e2e",
+    "assets:validate": "pnpm --filter @hideout/shared build && node tools/asset-pipeline/validate.mjs",
     "lint": "pnpm -r lint"
   },
   "devDependencies": {
