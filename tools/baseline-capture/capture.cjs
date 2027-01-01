@@ -108,11 +108,15 @@ async function captureMap(browser, { callsign, mapRadio, forceWebGL, outName, ex
     { callsign: "BaseDepot", mapRadio: null, forceWebGL: false, outName: "coastal-depot-webgpu" },
     { callsign: "BaseWare", mapRadio: /Ironside Warehouse/i, forceWebGL: false, outName: "ironside-warehouse-webgpu" },
     { callsign: "BaseFb", mapRadio: null, forceWebGL: true, outName: "coastal-depot-webgl2-fallback" },
+    // Phase 2 Step 0: warehouse on the WebGL 2 fallback path (plan Step 0 requires both maps on both backends).
+    { callsign: "BaseWareFb", mapRadio: /Ironside Warehouse/i, forceWebGL: true, outName: "ironside-warehouse-webgl2" },
     { callsign: "BaseMenu", mapRadio: null, forceWebGL: false, outName: "menu-webgpu" },
     // Phase 1 evidence: authored-asset pilot on both backends + material gallery.
     { callsign: "BaseGlb", mapRadio: null, forceWebGL: false, outName: "coastal-depot-glb-webgpu", extraQuery: { assets: "glb" } },
     { callsign: "BaseGlbFb", mapRadio: null, forceWebGL: true, outName: "coastal-depot-glb-webgl2", extraQuery: { assets: "glb" } },
     { callsign: "Gallery", mapRadio: null, forceWebGL: false, outName: "material-gallery-webgpu", gallery: true, extraQuery: { gallery: "1", assets: "glb" } },
+    // Phase 2 Step 4 gate: gallery on the WebGL 2 fallback backend too (plan Step 4 requires both backends).
+    { callsign: "GalleryFb", mapRadio: null, forceWebGL: true, outName: "material-gallery-webgl2", gallery: true, extraQuery: { gallery: "1", assets: "glb" } },
     { callsign: "BaseGlbLook", mapRadio: null, forceWebGL: false, outName: "coastal-depot-glb-look", extraQuery: { assets: "glb" }, lookAround: true },
   ];
 
