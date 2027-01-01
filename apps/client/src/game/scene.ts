@@ -17,7 +17,7 @@ import {
   getActiveRenderer, getQualityPreset, getShadowConfig, onQualityChange,
   onShadowConfigChange,
 } from "./renderer.js";
-import { disposeAuthoredAssets } from "./assets/gltf.js";
+import { disposeAuthoredAssets, swapInAuthoredObstacle } from "./assets/gltf.js";
 
 /* ------------------------------------------------------------------ */
 /* Geometry cache owned by one buildMapScene call (disposed on teardown) */
@@ -305,7 +305,7 @@ function buildWindowWall(
  * is deliberately a plain deck + two legs: the underside must read as
  * "crawl under me", and the top as "stand on me".
  */
-function buildOverhang(ob: Aabb, ctx: BuildContext, parent: Group): void {
+function buildOverhang(ob: Aabb, ctx: BuildContext): Group {
   const { cache } = ctx;
   const g = new Group();
   g.position.set(ob.x, 0, ob.z);
@@ -321,7 +321,7 @@ function buildOverhang(ob: Aabb, ctx: BuildContext, parent: Group): void {
   const legInset = Math.min(0.6, w / 4);
   addBox(cache, g, 0.24, base, 0.24, legMat, -w / 2 + legInset, base / 2, 0);
   addBox(cache, g, 0.24, base, 0.24, legMat, w / 2 - legInset, base / 2, 0);
-  parent.add(g);
+  return g;
 }
 
 /**
@@ -879,11 +879,14 @@ export function buildMapScene(layout: MapLayout): MapScene {
   group.add(floor);
 
   for (const ob of layout.obstacles) {
-    if (ob.base !== undefined) {
-      buildOverhang(ob, ctx, group);
-      continue;
-    }
-    group.add(buildObstacle(ob, ctx));
+    const g = ob.base !== undefined ? buildOverhang(ob, ctx) : buildObstacle(ob, ctx);
+    // Step 5 seam: tag for wallclip Phase B divergence checks and fire-and-
+    // forget the authored swap (no-op without ?assets=glb or without an
+    // entry; the procedural children stay until/unless a template loads).
+    g.name = ob.label ?? "";
+    g.userData.aabb = ob;
+    swapInAuthoredObstacle(g, ob);
+    group.add(g);
   }
 
   if (interior) buildInteriorDressing(group, ctx, interior, layout.zones, disposables);

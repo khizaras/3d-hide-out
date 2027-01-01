@@ -734,12 +734,45 @@ test("Phase A: sprint wall drive — penetration <= radius+5cm and default-vs-gl
   expect(errors).toEqual([]);
 });
 
-test("Phase B: authored-visual vs layout-AABB divergence (inert until Step 5 tagging)", async ({ page }) => {
-  test.setTimeout(150_000);
+test("Phase B: authored-visual vs layout-AABB divergence (Step 5 swapped classes active)", async ({ page }) => {
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
 
-  await joinWarehouseForScene(page, "/?fastRound=1", "WallclipPhaseB");
+  // Step 5: run the divergence check with the authored swap seam ACTIVE so
+  // the swapped crate/barrel classes produce real authored children. The
+  // swap is fire-and-forget; wait for every crate/barrel obstacle group to
+  // carry an authored child before checking.
+  await joinWarehouseForScene(page, "/?assets=glb&fastRound=1", "WallclipPhaseB");
+  const swapLanded = await page
+    .waitForFunction(
+      () => {
+        const rt = window.__hideoutRuntime as
+          | { e2e?: { mapGroup: any; layout: { obstacles: Array<Record<string, any>> } } }
+          | undefined;
+        const e = rt?.e2e;
+        if (!e?.mapGroup || !e?.layout) return false;
+        const expected = e.layout.obstacles.filter(
+          (o) => (o.kind === "crate" || o.kind === "barrel") && o.ramp !== true,
+        ).length;
+        let n = 0;
+        e.mapGroup.traverse((o: any) => {
+          if (Array.isArray(o.children) && o.children.some((c: any) => c.userData && c.userData.authored === true)) n++;
+        });
+        return n >= expected;
+      },
+      undefined,
+      { timeout: 90_000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  if (!swapLanded) {
+    test.info().annotations.push({
+      type: "wallclip-phaseB",
+      description: "authored swaps did not all land within 90s; checking whatever content is present",
+    });
+  }
+
   const result = await page.evaluate(phaseBCheck);
   expect(result.error ?? null).toBeNull();
 
@@ -747,13 +780,16 @@ test("Phase B: authored-visual vs layout-AABB divergence (inert until Step 5 tag
   const violations = checked.filter((r) => (r.worstUndershoot ?? -Infinity) > UNDERSHOOT_TOL_M);
 
   if ((result.taggedCount ?? 0) === 0) {
-    // Green-but-inert until Step 5 tags obstacle groups with userData.aabb.
-    const warning = "Phase B inert: no userData.aabb-tagged obstacle groups yet (Step 5 has not landed). Divergence gate activates automatically once tagging exists; the fixture test proves the checker fails on a shrunk mesh.";
+    // Only possible if Step 5 tagging regressed; the fixture test below
+    // still proves the checker itself works.
+    const warning = "Phase B inert: no userData.aabb-tagged obstacle groups (Step 5 tagging regression?).";
     console.warn(`[wallclip] ${warning}`);
     test.info().annotations.push({ type: "wallclip-phaseB", description: warning });
     saveReport("phaseB", { taggedCount: 0, inert: true, checkedCount: 0, violations: [] });
     return;
   }
+  // With the swap seam active the gate MUST check real authored content.
+  expect(checked.length, "expected swapped (authored) obstacle groups to be divergence-checked").toBeGreaterThan(0);
 
   console.log(`[wallclip] Phase B: ${result.taggedCount} tagged, ${checked.length} authored-checked, worst undershoot ${
     checked.length ? Math.max(...checked.map((r) => r.worstUndershoot ?? -Infinity)).toFixed(3) : "n/a"
@@ -779,7 +815,9 @@ test("Phase B fixture: a deliberately shrunk obstacle mesh must fail the diverge
   expect(taggedAll.tagged).toBeGreaterThan(0);
   const baseline = await page.evaluate(phaseBCheck);
   expect(baseline.error ?? null).toBeNull();
-  expect(baseline.taggedCount).toBe(taggedAll.tagged);
+  // Step 5 tags EVERY obstacle group with userData.aabb at scene build, so
+  // the live tagged count is >= the fixture's solid floor-resting subset.
+  expect(baseline.taggedCount).toBeGreaterThanOrEqual(taggedAll.tagged);
   const baselineViolations = (baseline.results ?? [])
     .filter((r) => r.checked && (r.worstUndershoot ?? -Infinity) > UNDERSHOOT_TOL_M)
     .map((r) => r.label);

@@ -21,14 +21,19 @@
  * memory from that registry instead of scanning material slots, so textures
  * held in userData/uniforms or stashed for later are not leaked.
  */
-import { Box3, Group, Mesh, Vector3, type Texture } from "three";
+import { Box3, BoxGeometry, Group, Mesh, Vector3, type Material, type Texture } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { AUTHORED_PROPS, type AuthoredPropEntry } from "@hideout/shared";
+import {
+  AUTHORED_OBSTACLES, AUTHORED_OBSTACLE_LABELS, AUTHORED_PROPS,
+  type Aabb, type AuthoredLengthBucket, type AuthoredObstacleEntry, type AuthoredPropEntry,
+} from "@hideout/shared";
 import { getActiveRenderer } from "../renderer.js";
+import { makeContactShadow, stdMaterial } from "../materials.js";
 
 const ASSET_ROOT = "assets/props/";
+const OBSTACLE_ASSET_ROOT = "assets/obstacles/";
 
 /** `?assets=glb` opts into authored assets; default is the procedural path. */
 export function authoredAssetsEnabled(): boolean {
@@ -77,6 +82,25 @@ export function getLoader(): Promise<GLTFLoader> {
 /** Test-only: whether a renderer-bound loader is currently cached. */
 export function hasCachedLoader(): boolean {
   return loaderPromise !== null;
+}
+
+/**
+ * Test-only: authored-asset registry sizes for the Step 5 long-session
+ * dispose gate — every counter must return to 0 on teardown and must not
+ * accumulate across map re-entries (CLAUDE.md rule 8).
+ */
+export function authoredAssetStats(): {
+  propTemplates: number;
+  obstacleTemplates: number;
+  trackedTextures: number;
+  tintMaterials: number;
+} {
+  return {
+    propTemplates: templateCache.size,
+    obstacleTemplates: obstacleTemplateCache.size,
+    trackedTextures: trackedTextures.size,
+    tintMaterials: trackedTintMaterials.size,
+  };
 }
 
 /**
@@ -225,9 +249,193 @@ export function swapInAuthoredProp(instance: Group, propId: string): void {
     });
 }
 
-/** Dispose cached authored templates (geometry + materials) and every tracked texture. */
-export function disposeAuthoredAssets(): void {
-  for (const [, promise] of templateCache) {
+/* ------------------------------------------------------------------ */
+/* Phase 2 Step 5 — obstacle authored-visual swap seam                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Resolved authored template for one obstacle: cache key, runtime URL and
+ * the fit box derived from the PER-OBSTACLE layout AABB.
+ */
+export interface ResolvedObstacleTemplate {
+  key: string;
+  url: string;
+  fit: TemplateFit;
+}
+
+/**
+ * D7 lookup order (plan §8): (1) bespoke label override, (2) a length
+ * bucket matched on the obstacle's long horizontal extent
+ * `max(hx*2, hz*2)` — longest matching bucket wins —, (3) the kind-only
+ * entry, (4) nothing: the caller keeps the procedural mesh (silent
+ * fallback). No map.ts edits; every obstacle carries a unique label.
+ *
+ * Fit policy: obstacles with a `base` fit a deck spanning `base..height`
+ * with the pivot at `base` (wh-corridor-bridge: base 2.0 — legs are added
+ * by `swapInAuthoredObstacle` to fill 0..base); floor obstacles fit the
+ * full height with the pivot on the floor. An entry's explicit `pivotY`
+ * (or a bucket's) overrides the derived pivot. AABBs stay the collider
+ * authority; the fit is visual only.
+ */
+export function resolveObstacleTemplate(ob: Aabb): ResolvedObstacleTemplate | null {
+  const entry: AuthoredObstacleEntry | undefined =
+    (ob.label !== undefined ? AUTHORED_OBSTACLE_LABELS[ob.label] : undefined) ??
+    AUTHORED_OBSTACLES[ob.kind];
+  if (!entry) return null;
+
+  let file = entry.file;
+  let pivotY = entry.pivotY;
+  const buckets = entry.lengthBuckets;
+  if (buckets !== undefined && buckets.length > 0) {
+    const extent = Math.max(ob.hx * 2, ob.hz * 2);
+    let best: AuthoredLengthBucket | undefined;
+    for (const bucket of buckets) {
+      if (bucket.minLength !== undefined && extent < bucket.minLength) continue;
+      if (bucket.maxLength !== undefined && extent > bucket.maxLength) continue;
+      if (best === undefined || (bucket.minLength ?? 0) > (best.minLength ?? 0)) best = bucket;
+    }
+    if (best !== undefined) {
+      file = best.file;
+      if (best.pivotY !== undefined) pivotY = best.pivotY;
+    }
+  }
+
+  const base = ob.base ?? 0;
+  return {
+    key: file,
+    url: OBSTACLE_ASSET_ROOT + file,
+    fit: {
+      width: ob.hx * 2,
+      height: Math.max(0.05, ob.height - base),
+      depth: ob.hz * 2,
+      pivotY: pivotY ?? (base > 0 ? base : 0),
+    },
+  };
+}
+
+const obstacleTemplateCache = new Map<string, Promise<Group>>();
+
+/**
+ * Load + prepare one obstacle template, cached by resolved file. Unlike
+ * `loadTemplate` the fit is NOT baked in: obstacle classes span many
+ * per-instance sizes, so `swapInAuthoredObstacle` fits each clone to its
+ * own layout AABB. Same failed-load eviction and tracked-texture
+ * registry as the prop path (Phase 2 Step 4 pattern).
+ */
+function loadObstacleTemplate(key: string, url: string): Promise<Group> {
+  let cached = obstacleTemplateCache.get(key);
+  if (!cached) {
+    cached = getLoader()
+      .then((loader) => loader.loadAsync(url))
+      .then((gltf) => {
+        const scene = gltf.scene as Group;
+        prepareShadows(scene);
+        collectTemplateTextures(scene, trackedTextures);
+        scene.name = `authored-obstacle:${key}`;
+        return scene;
+      })
+      .catch((err: unknown) => {
+        // A failed load must not poison the cache: drop it so a retry can succeed.
+        obstacleTemplateCache.delete(key);
+        throw err;
+      });
+    obstacleTemplateCache.set(key, cached);
+  }
+  return cached;
+}
+
+/** Per-instance cloned-material tints, freed by `disposeAuthoredAssets()`. */
+const trackedTintMaterials = new Set<Material>();
+
+/**
+ * Rigid-silhouette tint: clone every material once per instance and tint it
+ * with the instance's layout `color`, so same-kind obstacles keep their
+ * distinct layout identity while the template's own materials stay shared
+ * and untouched. `accent` has no rigid-silhouette slot (recorded
+ * limitation): it keeps dressing the procedural legs/trim only.
+ */
+function tintObstacleClone(authored: Group, ob: Aabb): void {
+  const clones = new Map<Material, Material>();
+  const tint = (mat: Material): Material => {
+    const existing = clones.get(mat);
+    if (existing) return existing;
+    const clone = mat.clone();
+    clones.set(mat, clone);
+    trackedTintMaterials.add(clone);
+    (clone as { color?: { setHex(hex: number): void } }).color?.setHex(ob.color);
+    return clone;
+  };
+  authored.traverse((obj) => {
+    const mesh = obj as Mesh;
+    if (!mesh.isMesh) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(tint) : tint(mesh.material);
+  });
+}
+
+/**
+ * Support legs filling 0..base under an authored overhang deck so the
+ * swap keeps the "crawl under me / stand on me" read (wh-corridor-bridge).
+ * Mirrors the procedural `buildOverhang` leg geometry.
+ */
+function addOverhangLegs(group: Group, ob: Aabb): void {
+  const w = ob.hx * 2;
+  const base = ob.base ?? 2;
+  const legMat = stdMaterial(ob.accent ?? 0x5a626c, 0.55, 0.4, { surface: "painted-metal", tile: 1 });
+  const legInset = Math.min(0.6, w / 4);
+  for (const x of [-w / 2 + legInset, w / 2 - legInset]) {
+    const leg = new Mesh(new BoxGeometry(0.24, base, 0.24), legMat);
+    leg.position.set(x, base / 2, 0);
+    leg.castShadow = true;
+    leg.receiveShadow = true;
+    leg.userData.authored = true; // wallclip Phase B: part of the authored silhouette
+    group.add(leg);
+  }
+}
+
+/** Unconditional contact-disc re-add; mirrors scene.ts `addContactShadow`. */
+function addObstacleContactShadow(group: Group, ob: Aabb): void {
+  const disc = makeContactShadow(1, 1, 0.01);
+  // Unit disc is 2x2 in local space; scale to the footprint (+15% bleed).
+  disc.scale.set(ob.hx * 1.15, ob.hz * 1.15, 1);
+  group.add(disc);
+}
+
+/**
+ * Fire-and-forget obstacle swap (Phase 2 Step 5). Resolves the template via
+ * D7, fits a clone to the instance's layout AABB, tints it with the layout
+ * colour, replaces the procedural children, then re-adds the contact disc
+ * and — for `base` obstacles — the support legs. The instance keeps its
+ * transform and `userData.aabb` tag; colliders live outside this group and
+ * are untouched. Obstacles with no manifest entry keep the procedural mesh
+ * silently; `ramp` obstacles are never box-fit (the procedural wedge stands
+ * until a wedge template exists — recorded limitation).
+ */
+export function swapInAuthoredObstacle(group: Group, ob: Aabb): void {
+  if (!authoredAssetsEnabled()) return;
+  if (ob.ramp === true) return;
+  const resolved = resolveObstacleTemplate(ob);
+  if (!resolved) return;
+  const label = ob.label ?? ob.kind;
+  void loadObstacleTemplate(resolved.key, resolved.url)
+    .then((template) => {
+      const authored = template.clone(true);
+      authored.name = `authored:${label}`;
+      authored.userData.authored = true; // wallclip Phase B marker
+      fitToManifest(authored, resolved.fit);
+      tintObstacleClone(authored, ob);
+      while (group.children.length > 0) group.remove(group.children[0]!);
+      group.add(authored);
+      if (ob.base !== undefined) addOverhangLegs(group, ob);
+      addObstacleContactShadow(group, ob);
+    })
+    .catch((err: unknown) => {
+      console.warn(`[assets] authored obstacle "${label}" failed to load; keeping procedural mesh`, err);
+    });
+}
+
+/** Dispose one template cache: geometry + materials of resolved scenes. */
+function disposeTemplateCache(cache: Map<string, Promise<Group>>): void {
+  for (const [, promise] of cache) {
     void promise.then((scene) => {
       scene.traverse((obj) => {
         const mesh = obj as Mesh;
@@ -243,11 +451,25 @@ export function disposeAuthoredAssets(): void {
       for (const tex of late) tex.dispose();
     });
   }
+  cache.clear();
+}
+
+/**
+ * Dispose cached authored templates (geometry + materials) and every tracked
+ * texture. Idempotent across repeated callers (scene dispose AND GalleryScreen
+ * teardown); must still run AFTER the map-dispose traverse in scene.ts.
+ */
+export function disposeAuthoredAssets(): void {
+  disposeTemplateCache(templateCache);
+  disposeTemplateCache(obstacleTemplateCache);
   // Textures are freed from the explicit registry — this also catches
   // userData/uniform-held textures the per-material slot scan would miss.
   for (const tex of trackedTextures) tex.dispose();
   trackedTextures.clear();
-  templateCache.clear();
+  // Per-instance tint clones share the templates' textures (freed above);
+  // the Material objects themselves still need disposal.
+  for (const mat of trackedTintMaterials) mat.dispose();
+  trackedTintMaterials.clear();
   loaderPromise = null;
   loaderRenderer = null;
 }

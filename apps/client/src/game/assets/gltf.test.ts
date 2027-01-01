@@ -15,12 +15,47 @@ vi.mock("../renderer.js", () => ({
   getActiveRenderer: () => state.renderer,
 }));
 
+// Extend the real manifest maps with seam-only fixtures so the D7 lookup
+// order (label override -> length buckets -> kind-only -> null) is covered
+// beyond the two shipped seed kinds.
+vi.mock("@hideout/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@hideout/shared")>();
+  return {
+    ...actual,
+    AUTHORED_OBSTACLES: {
+      ...actual.AUTHORED_OBSTACLES,
+      wall: {
+        kind: "wall",
+        file: "wall_default/wall_8k.gltf",
+        fit: { width: 8, height: 4, depth: 0.4 },
+        license: { name: "test wall", license: "original", source: "repo:apps/client" },
+        lengthBuckets: [
+          { minLength: 0, maxLength: 6, file: "wall_short/wall_4k.gltf" },
+          { minLength: 6, file: "wall_long/wall_8k.gltf" },
+        ],
+      },
+    },
+    AUTHORED_OBSTACLE_LABELS: {
+      ...actual.AUTHORED_OBSTACLE_LABELS,
+      "wh-corridor-bridge": {
+        kind: "dock",
+        file: "bridge/bridge.gltf",
+        fit: { width: 7, height: 0.4, depth: 3.2 },
+        pivotY: 2,
+        license: { name: "test bridge", license: "original", source: "repo:apps/client" },
+      },
+    },
+  };
+});
+
 import {
   authoredAssetsEnabled,
   disposeAuthoredAssets,
   getLoader,
   hasCachedLoader,
+  resolveObstacleTemplate,
 } from "./gltf.js";
+import type { Aabb } from "@hideout/shared";
 
 /** Minimal fake satisfying KTX2Loader.detectSupport's WebGPU branch. */
 const fakeRenderer = (tag: number) => ({
@@ -73,5 +108,42 @@ describe("authored asset loader hardening", () => {
     expect(() => disposeAuthoredAssets()).not.toThrow();
 
     state.renderer = null;
+  });
+});
+
+describe("resolveObstacleTemplate (Step 5 D7 lookup order)", () => {
+  const ob = (over: Partial<Aabb> & Pick<Aabb, "kind">): Aabb => ({
+    x: 0, z: 0, hx: 1, hz: 1, height: 1, color: 0xffffff, solid: true, ...over,
+  });
+
+  it("resolves a kind-only entry and fits per-obstacle dims (pivot on floor)", () => {
+    const r = resolveObstacleTemplate(ob({ kind: "crate", hx: 1.1, hz: 0.9, height: 1.2, label: "yard-crate-1" }));
+    expect(r).not.toBeNull();
+    expect(r!.url).toBe("assets/obstacles/../props/wooden_military_crate/wooden_military_crate_1k.gltf");
+    expect(r!.fit).toEqual({ width: 2.2, height: 1.2, depth: 1.8, pivotY: 0 });
+  });
+
+  it("returns null when the kind has no entry (silent procedural fallback)", () => {
+    expect(resolveObstacleTemplate(ob({ kind: "table" }))).toBeNull();
+  });
+
+  it("prefers the label override over the kind entry", () => {
+    const r = resolveObstacleTemplate(
+      ob({ kind: "dock", hx: 3.5, hz: 1.6, height: 2.4, base: 2.0, label: "wh-corridor-bridge" }),
+    );
+    expect(r).not.toBeNull();
+    expect(r!.key).toBe("bridge/bridge.gltf");
+    // Base-aware fit: deck spans base..height with the pivot at `base`.
+    expect(r!.fit.width).toBe(7);
+    expect(r!.fit.depth).toBe(3.2);
+    expect(r!.fit.height).toBeCloseTo(0.4, 10); // 2.4 - 2.0
+    expect(r!.fit.pivotY).toBe(2);
+  });
+
+  it("picks the longest matching length bucket by max(hx*2, hz*2)", () => {
+    const short = resolveObstacleTemplate(ob({ kind: "wall", hx: 2, hz: 0.2, height: 4, label: "w-short" }));
+    expect(short!.key).toBe("wall_short/wall_4k.gltf");
+    const long = resolveObstacleTemplate(ob({ kind: "wall", hx: 5, hz: 0.2, height: 4, label: "w-long" }));
+    expect(long!.key).toBe("wall_long/wall_8k.gltf");
   });
 });

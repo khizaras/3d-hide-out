@@ -1,0 +1,258 @@
+{
+  "at": "2027-01-01T14:08:41.454Z",
+  "url": "http://localhost:5173",
+  "captures": [],
+  "tint": null,
+  "errors": [
+    "attempt 1: no live prop in a movable phase (last: {\"role\":\"hunter\",\"phase\":\"MAP_LOADING\",\"alive\":true,\"pos\":{\"x\":-27.5,\"y\":0,\"z\":-27.5},\"swap\":\"24/24\"})",
+    "attempt 2: prop killed before closing within 6 m of the drums",
+    "attempt 3: no live prop in a movable phase (last: {\"role\":\"hunter\",\"phase\":\"MAP_LOADING\",\"alive\":true,\"pos\":{\"x\":-27.5,\"y\":0,\"z\":-27.5},\"swap\":\"24/24\"})",
+    "attempt 4: no live prop in a movable phase (last: {\"role\":\"hunter\",\"phase\":\"MAP_LOADING\",\"alive\":true,\"pos\":{\"x\":-27.5,\"y\":0,\"z\":-27.5},\"swap\":\"24/24\"})",
+    "attempt 5: no live prop in a movable phase (last: {\"role\":\"hunter\",\"phase\":\"MAP_LOADING\",\"alive\":true,\"pos\":{\"x\":-27.5,\"y\":0,\"z\":-27.5},\"swap\":\"24/24\"})",
+    "attempt 6: no live prop in a movable phase (last: {\"role\":\"hunter\",\"phase\":\"MAP_LOADING\",\"alive\":true,\"pos\":{\"x\":-27.5,\"y\":0,\"z\":-27.5},\"swap\":\"24/24\"})",
+    "attempt 7: prop killed before closing within 6 m of the drums",
+    "attempt 8: no live prop in a movable phase (last: {\"role\":\"hunter\",\"phase\":\"MAP_LOADING\",\"alive\":true,\"pos\":{\"x\":-27.5,\"y\":0,\"z\":-27.5},\"swap\":\"24/24\"})"
+  ],
+  "timeline": {
+    "attempt1": [],
+    "attempt2": [
+      {
+        "role": null,
+        "phase": "COUNTDOWN",
+        "alive": false,
+        "pos": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "swap": "24/24"
+      },
+      {
+        "role": null,
+        "phase": "COUNTDOWN",
+        "alive": false,
+        "pos": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "swap": "24/24"
+      },
+      {
+        "role": "prop",
+        "phase": "MAP_LOADING",
+        "alive": true,
+        "pos": {
+          "x": -18,
+          "y": 0,
+          "z": -16
+        },
+        "swap": "24/24"
+      },
+      {
+        "role": "prop",
+        "phase": "MAP_LOADING",
+        "alive": true,
+        "pos": {
+          "x": -18,
+          "y": 0,
+          "z": -16
+        },
+        "swap": "24/24"
+      }
+    ],
+    "drive2": {
+      "died": true,
+      "closeShot": false,
+      "minDistM": 9.31,
+      "driveLog": [
+        {
+          "t": 1798812605509,
+          "x": -28.98000717163086,
+          "z": -28.98004913330078
+        },
+        {
+          "t": 1798812605727,
+          "x": -28.98000717163086,
+          "z": -28.98004913330078
+        },
+        {
+          "t": 1798812605959,
+          "x": -28.98000717163086,
+          "z": -28.98004913330078
+        },
+        {
+          "t": 1798812606176,
+          "x": -28.98000717163086,
+          "z": -28.98004913330078
+        },
+        {
+          "t": 1798812606409,
+          "x": -28.98000717163086,
+          "z": -28.98004913330078
+        },
+        {
+          "t": 1798812606626,
+          "x": -28.98000717163086,
+          "z": -28.98004913330078
+        },
+        {
+          "t": 1798812606860,
+          "x": -28.98000717163086,
+          "z": -28.98004913330078
+        },
+        {
+          "t": 1798812607077,
+          "x": -28.98000717163086,
+          "z": -28.98004913330078
+        }
+      ],
+      "elapsedMs": 53118
+    },
+    "attempt3": [],
+    "attempt4": [],
+    "attempt5": [
+      {
+        "role": null,
+        "phase": "COUNTDOWN",
+        "alive": false,
+        "pos": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "swap": "24/24"
+      },
+      {
+        "role": null,
+        "phase": "COUNTDOWN",
+        "alive": false,
+        "pos": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "swap": "24/24"
+      }
+    ],
+    "attempt6": [],
+    "attempt7": [
+      {
+        "role": null,
+        "phase": "COUNTDOWN",
+        "alive": false,
+        "pos": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "swap": "24/24"
+      },
+      {
+        "role": null,
+        "phase": "COUNTDOWN",
+        "alive": false,
+        "pos": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "swap": "24/24"
+      },
+      {
+        "role": "prop",
+        "phase": "MAP_LOADING",
+        "alive": true,
+        "pos": {
+          "x": -18,
+          "y": 0,
+          "z": -16
+        },
+        "swap": "24/24"
+      },
+      {
+        "role": "prop",
+        "phase": "MAP_LOADING",
+        "alive": true,
+        "pos": {
+          "x": -18,
+          "y": 0,
+          "z": -16
+        },
+        "swap": "24/24"
+      }
+    ],
+    "drive7": {
+      "died": true,
+      "closeShot": false,
+      "minDistM": 9.26,
+      "driveLog": [
+        {
+          "t": 1798812734304,
+          "x": -29.190336227416992,
+          "z": -29.18020248413086
+        },
+        {
+          "t": 1798812734523,
+          "x": -29.190336227416992,
+          "z": -29.18020248413086
+        },
+        {
+          "t": 1798812734755,
+          "x": -29.190336227416992,
+          "z": -29.18020248413086
+        },
+        {
+          "t": 1798812734971,
+          "x": -29.190336227416992,
+          "z": -29.18020248413086
+        },
+        {
+          "t": 1798812735206,
+          "x": -29.190336227416992,
+          "z": -29.18020248413086
+        },
+        {
+          "t": 1798812735422,
+          "x": -29.190336227416992,
+          "z": -29.18020248413086
+        },
+        {
+          "t": 1798812735654,
+          "x": -29.190336227416992,
+          "z": -29.18020248413086
+        },
+        {
+          "t": 1798812735874,
+          "x": -29.190336227416992,
+          "z": -29.18020248413086
+        }
+      ],
+      "elapsedMs": 53119
+    },
+    "attempt8": [
+      {
+        "role": null,
+        "phase": "COUNTDOWN",
+        "alive": false,
+        "pos": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "swap": "24/24"
+      },
+      {
+        "role": null,
+        "phase": "COUNTDOWN",
+        "alive": false,
+        "pos": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "swap": "24/24"
+      }
+    ]
+  }
+}

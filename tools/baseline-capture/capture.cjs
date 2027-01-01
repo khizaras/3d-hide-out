@@ -118,6 +118,9 @@ async function captureMap(browser, { callsign, mapRadio, forceWebGL, outName, ex
     // Phase 2 Step 4 gate: gallery on the WebGL 2 fallback backend too (plan Step 4 requires both backends).
     { callsign: "GalleryFb", mapRadio: null, forceWebGL: true, outName: "material-gallery-webgl2", gallery: true, extraQuery: { gallery: "1", assets: "glb" } },
     { callsign: "BaseGlbLook", mapRadio: null, forceWebGL: false, outName: "coastal-depot-glb-look", extraQuery: { assets: "glb" }, lookAround: true },
+    // Phase 2 Step 5 gate: warehouse with authored obstacle swaps (crate/barrel seeds) on both backends.
+    { callsign: "WareGlb", mapRadio: /Ironside Warehouse/i, forceWebGL: false, outName: "ironside-warehouse-glb-webgpu", extraQuery: { assets: "glb" } },
+    { callsign: "WareGlbFb", mapRadio: /Ironside Warehouse/i, forceWebGL: true, outName: "ironside-warehouse-glb-webgl2", extraQuery: { assets: "glb" } },
   ];
 
   const onlyIdx = process.argv.indexOf("--only");
