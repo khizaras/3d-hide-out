@@ -1,0 +1,16 @@
+# Fixture OBJ proxy: deliberately wrong bounds.
+# x extent 2.6 m (layout AABB yard-crate-1 is 2.4 m wide), y 1.2, z 2.4.
+v -1.3 -0.6 -1.2
+v 1.3 -0.6 -1.2
+v 1.3 0.6 -1.2
+v -1.3 0.6 -1.2
+v -1.3 -0.6 1.2
+v 1.3 -0.6 1.2
+v 1.3 0.6 1.2
+v -1.3 0.6 1.2
+f 1 2 3 4
+f 8 7 6 5
+f 1 5 6 2
+f 3 7 8 4
+f 2 6 7 3
+f 5 1 4 8
