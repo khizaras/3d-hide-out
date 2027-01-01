@@ -1,0 +1,21 @@
+{
+  "name": "hideout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @hideout/client --filter @hideout/server dev",
+    "dev:client": "pnpm --filter @hideout/client dev",
+    "dev:server": "pnpm --filter @hideout/server dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @hideout/client test:e2e",
+    "lint": "pnpm -r lint"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@playwright/test": "^1.66.1"
+  },
+  "packageManager": "pnpm@10.34.9"
+}
