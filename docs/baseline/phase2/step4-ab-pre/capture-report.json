@@ -1,0 +1,11 @@
+{
+  "capturedAt": "2027-01-01T11:56:00.980Z",
+  "url": "http://localhost:5173",
+  "results": [
+    {
+      "outName": "material-gallery-webgl2",
+      "errors": [],
+      "overlay": "(gallery)"
+    }
+  ]
+}
