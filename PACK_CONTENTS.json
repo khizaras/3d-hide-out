@@ -1,0 +1,28 @@
+{
+  "skills": [
+    "graphics-architecture",
+    "photoreal-environment",
+    "pbr-material-authoring",
+    "asset-pipeline",
+    "webgpu-shader-engineering",
+    "fps-gameplay",
+    "prop-hunt-systems",
+    "multiplayer-authority",
+    "performance-audit",
+    "visual-qa"
+  ],
+  "agents": [
+    "graphics-engineer.md",
+    "environment-artist.md",
+    "gameplay-engineer.md",
+    "multiplayer-engineer.md",
+    "asset-pipeline-engineer.md",
+    "performance-qa-engineer.md"
+  ],
+  "rules": [
+    "graphics.md",
+    "server.md",
+    "assets.md"
+  ],
+  "note": "Instruction pack only; not a prebuilt game or verified dependency lockfile."
+}

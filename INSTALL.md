@@ -1,9 +1,14 @@
-# Install the HIDEOUT Claude Code starter pack
+# Install
 
-1. Extract this folder into the root of a new Git repository.
-2. Keep `CLAUDE.md`, `.claude/skills/` and `.claude/agents/` at the repository root.
-3. Open a terminal in this folder and start Claude Code: `claude`.
-4. Ask Claude to read `README.md` and `CLAUDE.md`, inspect the project, and implement Phase 0 only using the prompt at the end of `README.md`.
-5. Add Context7 and Playwright MCP only after reviewing the relevant server permissions. Never add secrets to `.mcp.json` or commit local credentials.
+1. Extract this pack into the root of your existing game repository.
+2. Merge (do not blindly overwrite) `CLAUDE.md` and `.claude/` with existing project instructions.
+3. Keep `.claude/skills/`, `.claude/agents/` and `.claude/rules/` at repository root.
+4. Open Claude Code from that root.
+5. Start with the Phase 0 audit prompt in `AAA_PROP_HUNT_PHOTOREAL_BLUEPRINT.md`.
 
-The pack intentionally contains instructions rather than generated game source code. It is a guarded development foundation, not a prebuilt game.
+## Skills
+`/graphics-architecture`, `/photoreal-environment`, `/pbr-material-authoring`, `/asset-pipeline`, `/webgpu-shader-engineering`, `/fps-gameplay`, `/prop-hunt-systems`, `/multiplayer-authority`, `/performance-audit`, `/visual-qa`.
+
+Claude Code discovers project skills from `.claude/skills/<skill-name>/SKILL.md`. Agent definitions are in `.claude/agents/`; path rules are in `.claude/rules/`.
+
+Local Muse Glimmer and Qwen models are optional assistants for bounded work such as review, test generation, docs and asset metadata. The skill pack does not automatically connect local models to Claude Code tools; configure routing separately. Avoid concurrent edits to the same files; use isolated branches/worktrees.
